@@ -9,8 +9,7 @@ namespace Geekhub.Backend.WebApi.Dto.Request.Commands
         string DisplayName,
         string? Bio,
         string Email,
-        string Password,
-        DateOnly BirthDate
+        string Password
         );
 
     public class CreateAccountRequestValidator : AbstractValidator<CreateAccountCommand>
@@ -54,10 +53,6 @@ namespace Geekhub.Backend.WebApi.Dto.Request.Commands
                 .WithMessage("A senha é obrigatória.")
                 .MinimumLength(6)
                 .WithMessage("A senha deve ter pelo menos 6 caracteres.");
-
-            RuleFor(x => x.BirthDate)
-                .NotEqual(DateOnly.MinValue)
-                .WithMessage("A data de nascimento é obrigatória.");
         }
     }
 }

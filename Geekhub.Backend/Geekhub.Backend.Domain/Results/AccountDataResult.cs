@@ -8,6 +8,5 @@ public record AccountDataResult(
     string DisplayName,
     string? Bio,
     string Email,
-    DateTime BirthDate,
     string Token
     );

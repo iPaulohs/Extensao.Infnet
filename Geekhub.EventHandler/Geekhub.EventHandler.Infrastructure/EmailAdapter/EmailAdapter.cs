@@ -20,7 +20,6 @@ public class EmailAdapter(EmailAdapterOptions options) : IEmailAdapter
         email.Subject = message.Subject;
         email.Body = new TextPart(message.IsHtml ? "html" : "plain") { Text = message.Body };
 
-        // Um cliente por envio permite chamadas concorrentes dos handlers.
         using var client = new SmtpClient();
         await client.ConnectAsync(settings.Host, settings.Port, SecureSocketOptions.None, cancellationToken);
         await client.SendAsync(email, cancellationToken);

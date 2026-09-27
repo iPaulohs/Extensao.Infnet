@@ -1,11 +1,14 @@
 using Confluent.Kafka;
 using Geekhub.EventHandler.Infrastructure.EmailAdapter.Microsoft.Extensions.DependencyInjection;
+using Geekhub.EventHandler.Infrastructure.RedisAdapter.Microsoft.Extensions.DependencyInjection;
 using Geekhub.EventHandler.Messaging;
 using Wolverine;
 using Wolverine.Kafka;
 using Wolverine.Util;
 
 var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddRedisAdapter(options =>
+    builder.Configuration.GetSection(RedisAdapterOptions.SectionName).Bind(options));
 builder.Services.AddEmailAdapter(options =>
     builder.Configuration.GetSection(EmailAdapterOptions.SectionName).Bind(options));
 var bootstrapServers = builder.Configuration["KafkaAdapterOptions:BootstrapServers"];

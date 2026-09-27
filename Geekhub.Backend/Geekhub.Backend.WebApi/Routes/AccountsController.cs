@@ -4,6 +4,7 @@ using Geekhub.Backend.Domain.Commands;
 using Geekhub.Backend.Domain.Results;
 using Geekhub.Backend.WebApi.Dto.Request.Commands;
 using Geekhub.Backend.WebApi.Filters;
+using Geekhub.Backend.WebApi.Extensions;
 using MapsterMapper;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -185,13 +186,30 @@ public static class AccountsController
             .WithDescription("Redefine a senha da conta utilizando as informações de recuperação fornecidas.")
             .RequireAuthorization();
 
-        group.MapPost("/profile/email/verify", async Task<IResult> ([AsParameters] AccountsControllerServices Services) =>
+        group.MapPost("/profile/email/verify", async Task<IResult> (VerifyEmailRequest request, [AsParameters] AccountsControllerServices Services) =>
         {
-            throw new NotImplementedException();
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<Success>>(
+                new VerifyEmailCommand(userId.Value, request.Code));
+
+            if (result.IsError)
+                return result.FirstError.Type == ErrorType.NotFound
+                    ? Results.NotFound(result.Errors)
+                    : Results.BadRequest(result.Errors);
+
+            return Results.NoContent();
         })
             .WithName("VerifyEmail")
             .WithSummary("Verifica o endereço de email")
-            .WithDescription("Valida o endereço de email da conta utilizando o código ou token de verificação fornecido.")
+            .WithDescription("Recebe o JWT no cabeçalho Authorization: Bearer e o código de 6 dígitos no corpo JSON. Marca o email da conta autenticada como verificado.")
+            .AddEndpointFilter<ValidationFilter<VerifyEmailRequest>>()
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
     }
 }
