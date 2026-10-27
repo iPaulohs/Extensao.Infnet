@@ -3,7 +3,6 @@ using Geekhub.Backend.Domain.Errors;
 using Geekhub.Backend.Domain.Events;
 using Geekhub.Backend.Domain.Models;
 using Geekhub.Backend.Domain.Results;
-using Geekhub.Backend.Domain.Services;
 using Geekhub.Backend.Infrastructure.DatabaseAdapter;
 using Geekhub.Backend.WebApi.Dto.Request.Commands;
 using MapsterMapper;
@@ -14,12 +13,11 @@ namespace Geekhub.Backend.Application.Handlers;
 
 public static class CreateAccountHandler
 {
-    public static async Task<ErrorOr<AccountDataResult>> Handle(
+    public static async Task<ErrorOr<AccountInfoResult>> Handle(
         CreateAccountCommand command,
         IMapper mapper,
         AppDbContext dbContext,
         IMessageBus messageBus,
-        IJwtHandlerService jwtHandlerService,
         CancellationToken cancellationToken)
     {
         try
@@ -61,10 +59,7 @@ public static class CreateAccountHandler
                 user.Surname
             ));
 
-            return mapper.Map<AccountDataResult>(user) with
-            {
-                Token = jwtHandlerService.GenerateToken(user)
-            };
+            return mapper.Map<AccountInfoResult>(user);
         }
         catch (Exception)
         {

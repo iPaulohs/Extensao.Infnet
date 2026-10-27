@@ -46,5 +46,10 @@
         /// Senha do usuário para autenticação na plataforma
         /// </summary>
         public required Password Password { get; set; }
+
+        /// <summary>
+        /// Data e hora em que a conta foi excluída (soft delete)
+        /// </summary>
+        public DateTime? DeletedAt { get; set; }
     }
 }

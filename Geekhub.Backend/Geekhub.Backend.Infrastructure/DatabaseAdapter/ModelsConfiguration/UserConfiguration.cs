@@ -10,6 +10,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.HasKey(x => x.Id);
 
+        builder.HasQueryFilter(x => x.DeletedAt == null);
+
         builder.ComplexProperty(x => x.Email, email =>
         {
             email.Property(x => x.Value)

@@ -1,14 +1,12 @@
-﻿using ErrorOr;
-using Geekhub.Backend.Domain.Adapters;
-using Geekhub.Backend.Domain.Commands;
-using Geekhub.Backend.Domain.Results;
+using ErrorOr;
 using Geekhub.Backend.WebApi.Dto.Request.Commands;
-using Geekhub.Backend.WebApi.Filters;
+using Geekhub.Backend.Domain.Commands;
+using Geekhub.Backend.Domain.Queries;
+using Geekhub.Backend.Domain.Results;
 using Geekhub.Backend.WebApi.Extensions;
-using MapsterMapper;
+using Geekhub.Backend.WebApi.Filters;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
-using TMDbLib.Client;
 using Wolverine;
 
 namespace Geekhub.Backend.WebApi.Routes;
@@ -16,9 +14,6 @@ namespace Geekhub.Backend.WebApi.Routes;
 public static class AccountsController
 {
     private record AccountsControllerServices(
-        [FromServices] IMapper Mapper,
-        [FromServices] TMDbClient TmdbClient,
-        [FromServices] IRedisAdapter RedisAdapter,
         [FromServices] IMessageBus MessageBus,
         ClaimsPrincipal Claims
     );
@@ -27,13 +22,13 @@ public static class AccountsController
     {
         var group = routes.MapGroup("/accounts")
             .WithTags("Accounts")
-            .WithDescription("Operações relacionadas às contas de usuário.");
+            .WithDescription("Opera??es relacionadas ?s contas de usu?rio.");
 
         group.MapPost("/create", async Task<IResult> (CreateAccountCommand request, [AsParameters] AccountsControllerServices Services) =>
         {
             var result = await Services
                 .MessageBus
-                .InvokeAsync<ErrorOr<AccountDataResult>>(request);
+                .InvokeAsync<ErrorOr<AccountInfoResult>>(request);
 
             if (result.IsError)
             {
@@ -44,172 +39,93 @@ public static class AccountsController
         })
             .WithName("CreateAccount")
             .WithSummary("Cria uma nova conta")
-            .WithDescription("Realiza a criação de uma nova conta de usuário no sistema.")
+            .WithDescription("Realiza a criação de uma nova conta de usuário no sistema. O token de acesso deve ser obtido pela rota de login.")
             .AddEndpointFilter<ValidationFilter<CreateAccountCommand>>()
-            .Produces<ErrorOr<AccountDataResult>>();
-
-
-        group.MapPost("/login", async Task<IResult> (LoginCommand command, [AsParameters] AccountsControllerServices Services) =>
-        {
-            var result = await Services
-                .MessageBus
-                .InvokeAsync<ErrorOr<AccountDataResult>>(command);
-
-            if (result.IsError)
-            {
-                return Results.BadRequest(result.Errors);
-            }
-
-            return Results.Ok(result.Value);
-        })
-            .WithName("Login")
-            .WithSummary("Realiza o login")
-            .WithDescription("Autentica um usuário utilizando suas credenciais e inicia uma sessão autenticada.")
-            .AddEndpointFilter<ValidationFilter<LoginCommand>>()
-            .Produces<ErrorOr<AccountDataResult>>()
-            .AllowAnonymous();
+            .Produces<ErrorOr<AccountInfoResult>>();
 
         group.MapGet("/id", async Task<IResult> ([AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("GetAccountById")
-            .WithSummary("Obtém uma conta pelo ID")
-            .WithDescription("Retorna os dados da conta de usuário correspondente ao identificador informado.")
-            .RequireAuthorization();
-
-        group.MapGet("/username", async Task<IResult> (string username, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("GetAccountByUsername")
-            .WithSummary("Obtém uma conta pelo nome de usuário")
-            .WithDescription("Retorna os dados da conta de usuário correspondente ao nome de usuário informado.")
-            .RequireAuthorization();
-
-        group.MapGet("/email", async Task<IResult> (string email, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("GetAccountByEmail")
-            .WithSummary("Obtém uma conta pelo email")
-            .WithDescription("Retorna os dados da conta de usuário associada ao endereço de email informado.")
-            .RequireAuthorization();
-
-        group.MapDelete("/", async Task<IResult> (Guid id, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("DeleteAccount")
-            .WithSummary("Exclui uma conta")
-            .WithDescription("Exclui permanentemente a conta de usuário correspondente ao identificador informado.")
-            .RequireAuthorization();
-
-        group.MapPatch("/profile/pic", async Task<IResult> (Guid id, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("UpdateProfilePicture")
-            .WithSummary("Atualiza a foto de perfil")
-            .WithDescription("Atualiza a foto de perfil da conta de usuário correspondente ao identificador informado.")
-            .RequireAuthorization();
-
-        group.MapGet("/profile/pic", async Task<IResult> (Guid id, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("GetProfilePicture")
-            .WithSummary("Obtém a foto de perfil")
-            .WithDescription("Retorna a foto de perfil da conta de usuário correspondente ao identificador informado.")
-            .RequireAuthorization();
-
-        group.MapDelete("/profile/pic", async Task<IResult> (Guid id, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("DeleteProfilePicture")
-            .WithSummary("Remove a foto de perfil")
-            .WithDescription("Remove a foto de perfil da conta de usuário correspondente ao identificador informado.")
-            .RequireAuthorization();
-
-        group.MapPatch("/profile/email", async Task<IResult> (Guid id, string newEmail, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("UpdateAccountEmail")
-            .WithSummary("Atualiza o email da conta")
-            .WithDescription("Altera o endereço de email associado à conta de usuário.")
-            .RequireAuthorization();
-
-        group.MapPatch("/profile/password", async Task<IResult> (Guid id, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("UpdateAccountPassword")
-            .WithSummary("Atualiza a senha da conta")
-            .WithDescription("Altera a senha utilizada para autenticação na conta de usuário.")
-            .RequireAuthorization();
-
-        group.MapPatch("/profile/username", async Task<IResult> (Guid id, string newUsername, [AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("UpdateAccountUsername")
-            .WithSummary("Atualiza o nome de usuário")
-            .WithDescription("Altera o nome de usuário associado à conta.")
-            .RequireAuthorization();
-
-        group.MapPost("/token/refresh", async Task<IResult> ([AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("RefreshToken")
-            .WithSummary("Atualiza o token de acesso")
-            .WithDescription("Gera um novo token de acesso utilizando um token de atualização válido.")
-            .RequireAuthorization();
-
-        group.MapPost("/profile/password/forgot", async Task<IResult> ([AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("ForgotPassword")
-            .WithSummary("Solicita recuperação de senha")
-            .WithDescription("Inicia o processo de recuperação de senha para a conta associada às informações fornecidas.")
-            .RequireAuthorization();
-
-        group.MapPost("/profile/password/reset", async Task<IResult> ([AsParameters] AccountsControllerServices Services) =>
-        {
-            throw new NotImplementedException();
-        })
-            .WithName("ResetPassword")
-            .WithSummary("Redefine a senha")
-            .WithDescription("Redefine a senha da conta utilizando as informações de recuperação fornecidas.")
-            .RequireAuthorization();
-
-        group.MapPost("/profile/email/verify", async Task<IResult> (VerifyEmailRequest request, [AsParameters] AccountsControllerServices Services) =>
         {
             var userId = Services.Claims.GetUserId();
             if (userId is null)
                 return Results.Unauthorized();
 
-            var result = await Services.MessageBus.InvokeAsync<ErrorOr<Success>>(
-                new VerifyEmailCommand(userId.Value, request.Code));
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<AccountInfoResult>>(
+                new GetAccountByIdQuery(userId.Value));
 
-            if (result.IsError)
-                return result.FirstError.Type == ErrorType.NotFound
-                    ? Results.NotFound(result.Errors)
-                    : Results.BadRequest(result.Errors);
-
-            return Results.NoContent();
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
         })
-            .WithName("VerifyEmail")
-            .WithSummary("Verifica o endereço de email")
-            .WithDescription("Recebe o JWT no cabeçalho Authorization: Bearer e o código de 6 dígitos no corpo JSON. Marca o email da conta autenticada como verificado.")
-            .AddEndpointFilter<ValidationFilter<VerifyEmailRequest>>()
+            .WithName("GetAccountById")
+            .WithSummary("Obtém a conta autenticada")
+            .WithDescription("Retorna os dados da conta do usuário identificado pelo JWT enviado no cabeçalho Authorization: Bearer.")
+            .Produces<AccountInfoResult>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
+            .RequireAuthorization();
+
+        group.MapGet("/username", async Task<IResult> (string username, [AsParameters] AccountsControllerServices Services) =>
+        {
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<AccountInfoResult>>(
+                new GetAccountByUsernameQuery(userId.Value, username));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
+        })
+            .WithName("GetAccountByUsername")
+            .WithSummary("Obtém uma conta pelo nome de usuário")
+            .WithDescription("Retorna os dados da conta correspondente ao nome de usuário informado, desde que pertença ao usuário autenticado.")
+            .Produces<AccountInfoResult>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .RequireAuthorization();
+
+        group.MapGet("/email", async Task<IResult> (string email, [AsParameters] AccountsControllerServices Services) =>
+        {
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<AccountInfoResult>>(
+                new GetAccountByEmailQuery(userId.Value, email));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
+        })
+            .WithName("GetAccountByEmail")
+            .WithSummary("Obtém uma conta pelo email")
+            .WithDescription("Retorna os dados da conta associada ao email informado, desde que pertença ao usuário autenticado.")
+            .Produces<AccountInfoResult>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound)
+            .RequireAuthorization();
+
+        group.MapDelete("/", async Task<IResult> ([AsParameters] AccountsControllerServices Services) =>
+        {
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<Deleted>>(
+                new DeleteAccountCommand(userId.Value));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.NoContent();
+        })
+            .WithName("DeleteAccount")
+            .WithSummary("Exclui a conta autenticada")
+            .WithDescription("Desativa (soft delete) a conta do usuário identificado pelo JWT enviado no cabeçalho Authorization: Bearer.")
             .Produces(StatusCodes.Status204NoContent)
-            .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
     }
+
+    private static IResult ToErrorResult(List<Error> errors) => errors[0].Type switch
+    {
+        ErrorType.NotFound => Results.NotFound(errors),
+        ErrorType.Forbidden => Results.Json(errors, statusCode: StatusCodes.Status403Forbidden),
+        _ => Results.BadRequest(errors)
+    };
 }

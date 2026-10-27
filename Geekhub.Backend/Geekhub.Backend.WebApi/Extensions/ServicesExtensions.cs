@@ -2,9 +2,11 @@
 using Geekhub.Backend.Application;
 using Geekhub.Backend.Domain;
 using Geekhub.Backend.Domain.Models;
+using Geekhub.Backend.Infrastructure.DatabaseAdapter;
 using Geekhub.Backend.Infrastructure.RedisAdapter.Microsoft.Extensions.DependencyInjection;
 using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 
@@ -68,6 +70,27 @@ public static class ServicesExtensions
                     ValidAudience = configuration["Jwt:Audience"],
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!)),
                     ClockSkew = TimeSpan.Zero
+                };
+
+                // Invalida tokens de contas excluídas (soft delete) antes da expiração.
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        var userId = context.Principal?.GetUserId();
+                        if (userId is null)
+                        {
+                            context.Fail("Token sem identificador de usuário.");
+                            return;
+                        }
+
+                        var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                        var userExists = await dbContext.Users.AnyAsync(
+                            x => x.Id == userId.Value, context.HttpContext.RequestAborted);
+
+                        if (!userExists)
+                            context.Fail("Conta inexistente ou excluída.");
+                    }
                 };
             });
 

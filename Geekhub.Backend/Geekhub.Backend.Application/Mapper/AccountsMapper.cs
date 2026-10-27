@@ -15,5 +15,8 @@ public class AccountsMapper : IRegister
 
         config.NewConfig<User, AccountDataResult>()
             .Map(dest => dest.Email, src => src.Email.Value);
+
+        config.NewConfig<User, AccountInfoResult>()
+            .Map(dest => dest.Email, src => src.Email.Value);
     }
 }

@@ -1,4 +1,4 @@
-﻿using Geekhub.Backend.WebApi.Routes;
+using Geekhub.Backend.WebApi.Routes;
 using Scalar.AspNetCore;
 
 namespace Geekhub.Backend.WebApi.Extensions
@@ -10,6 +10,8 @@ namespace Geekhub.Backend.WebApi.Extensions
             app.MapOpenApi();
             app.MapScalarApiReference();
             app.MapAccountsController();
+            app.MapAuthenticationController();
+            app.MapProfileController();
             app.MapMediaController();
             app.UseAuthentication();
             app.UseAuthorization();

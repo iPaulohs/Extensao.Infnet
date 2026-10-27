@@ -1,5 +1,0 @@
-{
-  "input": "./openapi.json",
-  "output": "./apiclient",
-  "ignoreUnusedModels": false
-}

@@ -24,7 +24,7 @@ namespace Geekhub.Backend.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Geekhub.Backend.Domain.Models.Account", b =>
+            modelBuilder.Entity("Geekhub.Backend.Domain.Models.User", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -35,6 +35,9 @@ namespace Geekhub.Backend.Infrastructure.Migrations
 
                     b.Property<string>("Bio")
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("DisplayName")
                         .IsRequired()
@@ -51,7 +54,7 @@ namespace Geekhub.Backend.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Email", "Geekhub.Backend.Domain.Models.Account.Email#Email", b1 =>
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Email", "Geekhub.Backend.Domain.Models.User.Email#Email", b1 =>
                         {
                             b1.IsRequired();
 
@@ -69,7 +72,7 @@ namespace Geekhub.Backend.Infrastructure.Migrations
                                 .HasColumnName("EmailVerifiedAt");
                         });
 
-                    b.ComplexProperty(typeof(Dictionary<string, object>), "Password", "Geekhub.Backend.Domain.Models.Account.Password#Password", b1 =>
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Password", "Geekhub.Backend.Domain.Models.User.Password#Password", b1 =>
                         {
                             b1.IsRequired();
 
