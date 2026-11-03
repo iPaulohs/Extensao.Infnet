@@ -1,10 +1,10 @@
 using ErrorOr;
 using Geekhub.Backend.Domain.Commands;
+using Geekhub.Backend.Domain.Queries;
 using Geekhub.Backend.Domain.Results;
 using Geekhub.Backend.WebApi.Filters;
 using Microsoft.AspNetCore.Mvc;
 using Wolverine;
-using Geekhub.Backend.WebApi.Dto.Request.Commands;
 using Geekhub.Backend.WebApi.Extensions;
 using System.Security.Claims;
 
@@ -21,51 +21,110 @@ public static class ProfileController
     {
         var group = routes.MapGroup("/accounts")
             .WithTags("Profile")
-            .WithDescription("Opera??es relacionadas ao perfil do usu?rio.");
+            .WithDescription("Operações relacionadas ao perfil do usuário.");
 
-        group.MapPatch("/profile/pic", async Task<IResult> (Guid id, [AsParameters] ProfileControllerServices Services) =>
+        group.MapPatch("/profile/pic", async Task<IResult> (IFormFile file, [AsParameters] ProfileControllerServices Services) =>
         {
-            throw new NotImplementedException();
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            await using var content = file.OpenReadStream();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<Updated>>(
+                new UpdateProfilePictureCommand(userId.Value, content, file.Length));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.NoContent();
         })
             .WithName("UpdateProfilePicture")
             .WithSummary("Atualiza a foto de perfil")
-            .WithDescription("Atualiza a foto de perfil da conta de usuário correspondente ao identificador informado.")
+            .WithDescription("Recebe a imagem no campo \"file\" de um formulário multipart/form-data e substitui a foto de perfil da conta autenticada. Aceita JPEG, PNG ou WebP de até 5 MB.")
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
+            .DisableAntiforgery()
             .RequireAuthorization();
 
-        group.MapGet("/profile/pic", async Task<IResult> (Guid id, [AsParameters] ProfileControllerServices Services) =>
+        group.MapGet("/profile/pic", async Task<IResult> ([AsParameters] ProfileControllerServices Services) =>
         {
-            throw new NotImplementedException();
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<ProfilePictureResult>>(
+                new GetProfilePictureQuery(userId.Value));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
         })
             .WithName("GetProfilePicture")
             .WithSummary("Obtém a foto de perfil")
-            .WithDescription("Retorna a foto de perfil da conta de usuário correspondente ao identificador informado.")
+            .WithDescription("Retorna uma URL temporária (válida por 1 hora) para baixar a foto de perfil da conta autenticada.")
+            .Produces<ProfilePictureResult>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
 
-        group.MapDelete("/profile/pic", async Task<IResult> (Guid id, [AsParameters] ProfileControllerServices Services) =>
+        group.MapDelete("/profile/pic", async Task<IResult> ([AsParameters] ProfileControllerServices Services) =>
         {
-            throw new NotImplementedException();
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<Deleted>>(
+                new DeleteProfilePictureCommand(userId.Value));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.NoContent();
         })
             .WithName("DeleteProfilePicture")
             .WithSummary("Remove a foto de perfil")
-            .WithDescription("Remove a foto de perfil da conta de usuário correspondente ao identificador informado.")
+            .WithDescription("Remove a foto de perfil da conta autenticada.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
 
-        group.MapPatch("/profile/email", async Task<IResult> (Guid id, string newEmail, [AsParameters] ProfileControllerServices Services) =>
+        group.MapPatch("/profile/email", async Task<IResult> (UpdateEmailRequest request, [AsParameters] ProfileControllerServices Services) =>
         {
-            throw new NotImplementedException();
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<Updated>>(
+                new UpdateEmailCommand(userId.Value, request.NewEmail, request.CurrentPassword));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.NoContent();
         })
             .WithName("UpdateAccountEmail")
             .WithSummary("Atualiza o email da conta")
-            .WithDescription("Altera o endereço de email associado à conta de usuário.")
+            .WithDescription("Altera o email da conta autenticada mediante a senha atual. O novo email fica não verificado e recebe um código de verificação, que deve ser confirmado pela rota de verificação de email.")
+            .AddEndpointFilter<ValidationFilter<UpdateEmailRequest>>()
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
 
-        group.MapPatch("/profile/username", async Task<IResult> (Guid id, string newUsername, [AsParameters] ProfileControllerServices Services) =>
+        group.MapPatch("/profile/username", async Task<IResult> (UpdateUsernameRequest request, [AsParameters] ProfileControllerServices Services) =>
         {
-            throw new NotImplementedException();
+            var userId = Services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<Updated>>(
+                new UpdateUsernameCommand(userId.Value, request.NewUsername));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.NoContent();
         })
             .WithName("UpdateAccountUsername")
             .WithSummary("Atualiza o nome de usuário")
-            .WithDescription("Altera o nome de usuário associado à conta.")
+            .WithDescription("Altera o nome de usuário da conta autenticada, desde que não esteja em uso por outra conta.")
+            .AddEndpointFilter<ValidationFilter<UpdateUsernameRequest>>()
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
 
         group.MapPost("/profile/email/verify", async Task<IResult> (VerifyEmailRequest request, [AsParameters] ProfileControllerServices Services) =>
@@ -94,4 +153,10 @@ public static class ProfileController
             .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
     }
+
+    private static IResult ToErrorResult(List<Error> errors) => errors[0].Type switch
+    {
+        ErrorType.NotFound => Results.NotFound(errors),
+        _ => Results.BadRequest(errors)
+    };
 }

@@ -33,7 +33,7 @@
         public string? Bio { get; set; }
 
         /// <summary>
-        /// URL do avatar do usuário na plataforma
+        /// Chave do objeto do avatar do usuário no MinIO (a URL de acesso é gerada sob demanda)
         /// </summary>
         public string? AvatarUrl { get; set; }
 

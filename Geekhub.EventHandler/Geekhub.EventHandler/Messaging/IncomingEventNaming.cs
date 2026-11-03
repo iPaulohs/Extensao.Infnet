@@ -13,6 +13,18 @@ public class IncomingEventNaming : IMessageTypeNaming
             return true;
         }
 
+        if (messageType == typeof(EmailChangedEvent))
+        {
+            messageTypeName = "Geekhub.Backend.Domain.Events.EmailChangedEvent";
+            return true;
+        }
+
+        if (messageType == typeof(PasswordResetRequestedEvent))
+        {
+            messageTypeName = "Geekhub.Backend.Domain.Events.PasswordResetRequestedEvent";
+            return true;
+        }
+
         messageTypeName = string.Empty;
         return false;
     }

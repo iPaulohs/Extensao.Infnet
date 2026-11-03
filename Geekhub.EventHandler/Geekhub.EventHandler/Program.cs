@@ -34,6 +34,12 @@ builder.UseWolverine(options =>
 
     options.ListenToKafkaTopic("account-created")
         .ProcessInline();
+
+    options.ListenToKafkaTopic("email-changed")
+        .ProcessInline();
+
+    options.ListenToKafkaTopic("password-reset-requested")
+        .ProcessInline();
 });
 
 var host = builder.Build();

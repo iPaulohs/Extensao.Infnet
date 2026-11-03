@@ -30,6 +30,10 @@ public static class ServicesExtensions
             {
                 config.Endpoint = configuration
                     .GetSection("MinIoAdapterOptions:Endpoint").Value!;
+                config.AccessKey = configuration
+                    .GetSection("MinIoAdapterOptions:AccessKey").Value!;
+                config.SecretKey = configuration
+                    .GetSection("MinIoAdapterOptions:SecretKey").Value!;
             })
             .AddDatabaseAdapter(config =>
             {
