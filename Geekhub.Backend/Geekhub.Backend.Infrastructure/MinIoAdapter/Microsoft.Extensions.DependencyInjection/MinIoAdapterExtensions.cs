@@ -10,6 +10,22 @@ public static class MinIoAdapterExtensions
     {
         var options = new MinIoAdapterOptions();
         configure(options);
+
+        // Falha na inicialização em vez de lançar exceção a cada requisição que resolve o adapter.
+        var missing = new[]
+        {
+            (nameof(options.Endpoint), options.Endpoint),
+            (nameof(options.AccessKey), options.AccessKey),
+            (nameof(options.SecretKey), options.SecretKey),
+        }
+            .Where(x => string.IsNullOrWhiteSpace(x.Item2))
+            .Select(x => $"MinIoAdapterOptions:{x.Item1}")
+            .ToArray();
+
+        if (missing.Length > 0)
+            throw new InvalidOperationException(
+                $"Configuração do MinIO ausente: {string.Join(", ", missing)}. Consulte o readme da WebApi.");
+
         services.AddSingleton(options);
 
         // A região fixa evita que o SDK consulte o servidor antes de gerar URLs pré-assinadas.
