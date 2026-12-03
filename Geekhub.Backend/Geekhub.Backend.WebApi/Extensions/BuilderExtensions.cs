@@ -13,6 +13,8 @@ namespace Geekhub.Backend.WebApi.Extensions
             app.MapAuthenticationController();
             app.MapProfileController();
             app.MapMediaController();
+            app.MapMediaListsController();
+            app.MapSocialController();
             app.UseAuthentication();
             app.UseAuthorization();
         }

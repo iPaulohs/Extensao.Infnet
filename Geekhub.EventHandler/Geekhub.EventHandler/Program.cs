@@ -1,5 +1,6 @@
 using Confluent.Kafka;
 using Geekhub.EventHandler.Infrastructure.EmailAdapter.Microsoft.Extensions.DependencyInjection;
+using Geekhub.EventHandler.Infrastructure.Neo4JAdapter.Microsoft.Extensions.DependencyInjection;
 using Geekhub.EventHandler.Infrastructure.RedisAdapter.Microsoft.Extensions.DependencyInjection;
 using Geekhub.EventHandler.Messaging;
 using Wolverine;
@@ -11,6 +12,8 @@ builder.Services.AddRedisAdapter(options =>
     builder.Configuration.GetSection(RedisAdapterOptions.SectionName).Bind(options));
 builder.Services.AddEmailAdapter(options =>
     builder.Configuration.GetSection(EmailAdapterOptions.SectionName).Bind(options));
+builder.Services.AddNeo4JAdapter(options =>
+    builder.Configuration.GetSection(Neo4JAdapterOptions.SectionName).Bind(options));
 var bootstrapServers = builder.Configuration["KafkaAdapterOptions:BootstrapServers"];
 var groupId = builder.Configuration["KafkaAdapterOptions:GroupId"];
 
@@ -39,6 +42,15 @@ builder.UseWolverine(options =>
         .ProcessInline();
 
     options.ListenToKafkaTopic("password-reset-requested")
+        .ProcessInline();
+
+    options.ListenToKafkaTopic("account-deleted")
+        .ProcessInline();
+
+    options.ListenToKafkaTopic("user-followed")
+        .ProcessInline();
+
+    options.ListenToKafkaTopic("media-list-guest-added")
         .ProcessInline();
 });
 

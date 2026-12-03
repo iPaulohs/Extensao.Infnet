@@ -8,10 +8,12 @@ namespace Geekhub.EventHandler.Handlers;
 public class AccountCreatedEventHandler(
     ILogger<AccountCreatedEventHandler> logger,
     IRedisAdapter cache,
-    IEmailAdapter emailAdapter)
+    IEmailAdapter emailAdapter,
+    INeo4JAdapter neo4JAdapter)
 {
     public async Task Handle(AccountCreatedEvent message, CancellationToken cancellationToken)
     {
+        await neo4JAdapter.EnsureUserNodeAsync(message.Id, cancellationToken);
         var code = await cache.GetOrCreateAsync<string>(
             $"email-verification:{message.Id:N}",
             () => Task.FromResult<string?>(RandomNumberGenerator.GetInt32(1000_000).ToString("D6")),

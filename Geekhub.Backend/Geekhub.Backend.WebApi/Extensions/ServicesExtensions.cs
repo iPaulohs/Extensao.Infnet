@@ -1,4 +1,4 @@
-﻿using FluentValidation;
+using FluentValidation;
 using Geekhub.Backend.Application;
 using Geekhub.Backend.Domain;
 using Geekhub.Backend.Domain.Models;
@@ -52,8 +52,7 @@ public static class ServicesExtensions
             })
             .AddNeo4JAdapter(config =>
             {
-                config.ConnectionString = configuration
-                    .GetSection("Neo4JAdapterOptions:ConnectionString").Value!;
+                configuration.GetSection(Neo4JAdapterOptions.SectionName).Bind(config);
             })
             .AddApplication();
 

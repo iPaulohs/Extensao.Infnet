@@ -25,6 +25,24 @@ public class IncomingEventNaming : IMessageTypeNaming
             return true;
         }
 
+        if (messageType == typeof(AccountDeletedEvent))
+        {
+            messageTypeName = "Geekhub.Backend.Domain.Events.AccountDeletedEvent";
+            return true;
+        }
+
+        if (messageType == typeof(UserFollowedEvent))
+        {
+            messageTypeName = "Geekhub.Backend.Domain.Events.UserFollowedEvent";
+            return true;
+        }
+
+        if (messageType == typeof(MediaListGuestAddedEvent))
+        {
+            messageTypeName = "Geekhub.Backend.Domain.Events.MediaListGuestAddedEvent";
+            return true;
+        }
+
         messageTypeName = string.Empty;
         return false;
     }

@@ -1,6 +1,14 @@
-﻿using Geekhub.Backend.Domain.Adapters;
+using ErrorOr;
+using Geekhub.Backend.Domain.Adapters;
+using Geekhub.Backend.Domain.Commands;
+using DomainMediaType = Geekhub.Backend.Domain.Models.MediaType;
+using Geekhub.Backend.Domain.Queries;
+using Geekhub.Backend.Domain.Results;
+using Geekhub.Backend.WebApi.Extensions;
+using Geekhub.Backend.WebApi.Filters;
 using MapsterMapper;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using TMDbLib.Client;
 using TMDbLib.Objects.General;
 using TMDbLib.Objects.Movies;
@@ -8,6 +16,7 @@ using TMDbLib.Objects.People;
 using TMDbLib.Objects.Search;
 using TMDbLib.Objects.Trending;
 using TMDbLib.Objects.TvShows;
+using Wolverine;
 
 namespace Geekhub.Backend.WebApi.Routes;
 
@@ -17,6 +26,10 @@ public static class MediaController
     [FromServices] IMapper Mapper,
     [FromServices] TMDbClient TmdbClient,
     [FromServices] IRedisAdapter RedisAdapter);
+
+    private record MediaRatingServices(
+        [FromServices] IMessageBus MessageBus,
+        ClaimsPrincipal Claims);
 
     private static readonly TimeSpan Duration7Days = TimeSpan.FromDays(7);
     private static readonly TimeSpan Duration1Hour = TimeSpan.FromHours(1);
@@ -163,5 +176,82 @@ public static class MediaController
             .WithSummary("Obtém os filmes em cartaz")
             .WithDescription("Retorna os dados dos filmes que estão em cartaz no momento.")
             .Produces<SearchContainerWithDates<SearchMovie>>();
+
+        group.MapPut("/{mediaType}/{tmdbId:int}/rating", async Task<IResult> (DomainMediaType mediaType, int tmdbId, RateMediaRequest request, [AsParameters] MediaRatingServices services) =>
+        {
+            var userId = services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await services.MessageBus.InvokeAsync<ErrorOr<MediaRatingResult>>(
+                new RateMediaCommand(userId.Value, tmdbId, mediaType, request.Score, request.Comment));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
+        })
+            .WithName("RateMedia")
+            .WithSummary("Avalia uma mídia com nota de 1 a 10")
+            .WithDescription("Cria ou atualiza a avaliação do usuário autenticado para um filme ou série (nota de 1 a 10 e comentário opcional).")
+            .AddEndpointFilter<ValidationFilter<RateMediaRequest>>()
+            .Produces<MediaRatingResult>()
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .RequireAuthorization();
+
+        group.MapDelete("/{mediaType}/{tmdbId:int}/rating", async Task<IResult> (DomainMediaType mediaType, int tmdbId, [AsParameters] MediaRatingServices services) =>
+        {
+            var userId = services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await services.MessageBus.InvokeAsync<ErrorOr<Deleted>>(
+                new DeleteMediaRatingCommand(userId.Value, tmdbId, mediaType));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.NoContent();
+        })
+            .WithName("DeleteMediaRating")
+            .WithSummary("Remove a avaliação de uma mídia")
+            .WithDescription("Remove a avaliação feita pelo usuário autenticado para a mídia informada.")
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status404NotFound)
+            .RequireAuthorization();
+
+        group.MapGet("/{mediaType}/{tmdbId:int}/ratings", async Task<IResult> (DomainMediaType mediaType, int tmdbId, [AsParameters] MediaRatingServices services) =>
+        {
+            var result = await services.MessageBus.InvokeAsync<ErrorOr<MediaRatingsSummaryResult>>(
+                new GetMediaRatingsQuery(tmdbId, mediaType));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
+        })
+            .WithName("GetMediaRatings")
+            .WithSummary("Obtém as avaliações de uma mídia")
+            .WithDescription("Retorna a média das notas, o total de avaliações e a lista de avaliações da mídia informada.")
+            .Produces<MediaRatingsSummaryResult>();
+
+        group.MapGet("/ratings/me", async Task<IResult> ([AsParameters] MediaRatingServices services) =>
+        {
+            var userId = services.Claims.GetUserId();
+            if (userId is null)
+                return Results.Unauthorized();
+
+            var result = await services.MessageBus.InvokeAsync<ErrorOr<IReadOnlyList<MediaRatingResult>>>(
+                new GetMyMediaRatingsQuery(userId.Value));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
+        })
+            .WithName("GetMyMediaRatings")
+            .WithSummary("Obtém as avaliações do usuário autenticado")
+            .WithDescription("Retorna todas as avaliações de mídias feitas pelo usuário autenticado.")
+            .Produces<IReadOnlyList<MediaRatingResult>>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .RequireAuthorization();
     }
+
+    private static IResult ToErrorResult(List<Error> errors) => errors[0].Type switch
+    {
+        ErrorType.NotFound => Results.NotFound(errors),
+        ErrorType.Forbidden => Results.Json(errors, statusCode: StatusCodes.Status403Forbidden),
+        ErrorType.Conflict => Results.Conflict(errors),
+        _ => Results.BadRequest(errors)
+    };
 }
