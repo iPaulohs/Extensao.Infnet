@@ -18,7 +18,6 @@ public static class ForgotPasswordHandler
         var user = await dbContext.Users.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Email.Value == command.Email, cancellationToken);
 
-        // Retorna sucesso mesmo quando o email não existe, para não revelar quais contas estão cadastradas.
         if (user is null)
             return Result.Success;
 

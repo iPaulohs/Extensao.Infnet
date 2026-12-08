@@ -51,3 +51,15 @@ public record MediaRatingsSummaryResult(
     double AverageScore,
     int TotalRatings,
     IReadOnlyList<MediaRatingResult> Ratings);
+
+public record PersonSearchItemResult(
+    int Id,
+    string Name,
+    string? ProfilePath,
+    double Popularity);
+
+public record PersonSearchResult(
+    int Page,
+    int TotalPages,
+    int TotalResults,
+    IReadOnlyList<PersonSearchItemResult> Results);

@@ -1,7 +1,7 @@
-﻿namespace Geekhub.Backend.Infrastructure.RedisAdapter.Microsoft.Extensions.DependencyInjection
+namespace Geekhub.Backend.Infrastructure.RedisAdapter.Microsoft.Extensions.DependencyInjection
 {
     public class RedisAdapterOptions
     {
-        public string Configuration { get; set; }
+        public string Configuration { get; set; } = string.Empty;
     }
 }

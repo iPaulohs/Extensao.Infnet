@@ -120,6 +120,20 @@ public static class AccountsController
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status404NotFound)
             .RequireAuthorization();
+
+        group.MapGet("/search", async Task<IResult> (string term, int? limit, [AsParameters] AccountsControllerServices Services) =>
+        {
+            var result = await Services.MessageBus.InvokeAsync<ErrorOr<IReadOnlyList<SocialUserResult>>>(
+                new SearchAccountsQuery(term, limit ?? 10));
+
+            return result.IsError ? ToErrorResult(result.Errors) : Results.Ok(result.Value);
+        })
+            .WithName("SearchAccounts")
+            .WithSummary("Busca usuários por nome ou username")
+            .WithDescription("Retorna uma lista de perfis públicos compatíveis com o termo informado (sem expor email).")
+            .Produces<IReadOnlyList<SocialUserResult>>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .RequireAuthorization();
     }
 
     private static IResult ToErrorResult(List<Error> errors) => errors[0].Type switch

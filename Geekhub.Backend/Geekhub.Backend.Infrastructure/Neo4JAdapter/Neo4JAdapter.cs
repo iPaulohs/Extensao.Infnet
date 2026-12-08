@@ -21,6 +21,7 @@ public sealed class Neo4JAdapter : INeo4JAdapter, IAsyncDisposable, IDisposable
         const string cypher = """
             MERGE (a:User { id: $followerId })
             MERGE (b:User { id: $followedId })
+            WITH a, b
             OPTIONAL MATCH (a)-[existing:FOLLOWS]->(b)
             WITH a, b, existing IS NULL AS wasCreated
             MERGE (a)-[r:FOLLOWS]->(b)

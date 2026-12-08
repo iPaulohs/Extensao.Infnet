@@ -33,6 +33,7 @@ public static class MediaController
 
     private static readonly TimeSpan Duration7Days = TimeSpan.FromDays(7);
     private static readonly TimeSpan Duration1Hour = TimeSpan.FromHours(1);
+    private static readonly TimeSpan Duration15Minutes = TimeSpan.FromMinutes(15);
 
     public static void MapMediaController(this IEndpointRouteBuilder routes)
     {
@@ -42,9 +43,12 @@ public static class MediaController
 
         group.MapGet("/movie/{term}/search", async Task<IResult> (string term, [AsParameters] MediaControllerServices services) =>
         {
+            var normalized = term.Trim().ToLowerInvariant();
             return Results.Ok(await services
-                .TmdbClient
-                .SearchMovieAsync(term));
+                .RedisAdapter
+                .GetOrCreateAsync($"movie:search:{normalized}", () => services
+                    .TmdbClient
+                    .SearchMovieAsync(term), Duration15Minutes));
         })
             .WithName("GetMovieByTitle")
             .WithSummary("Obtém um filme pelo título")
@@ -66,16 +70,19 @@ public static class MediaController
 
         group.MapGet("/tv/{term}/search", async Task<IResult> (string term, [AsParameters] MediaControllerServices services) =>
         {
+            var normalized = term.Trim().ToLowerInvariant();
             return Results.Ok(await services
-                .TmdbClient
-                .SearchTvShowAsync(term));
+                .RedisAdapter
+                .GetOrCreateAsync($"tv:search:{normalized}", () => services
+                    .TmdbClient
+                    .SearchTvShowAsync(term), Duration15Minutes));
         })
             .WithName("GetTVShowByTitle")
             .WithSummary("Obtém uma série de TV pelo título")
             .WithDescription("Retorna os dados da série de TV correspondente ao termo informado.")
             .Produces<SearchContainer<SearchTv>?>(StatusCodes.Status200OK);
 
-        group.MapGet("/tv/{id}/id", async Task<IResult> (int id, [AsParameters] MediaControllerServices services) =>
+        group.MapGet("/tv/{id:int}/id", async Task<IResult> (int id, [AsParameters] MediaControllerServices services) =>
         {
             return Results.Ok(await services
                 .RedisAdapter
@@ -88,7 +95,7 @@ public static class MediaController
             .WithDescription("Retorna os dados da série de TV correspondente ao Id informado.")
             .Produces<TvShow?>(StatusCodes.Status200OK);
 
-        group.MapGet("/tv/{id}/season/{seasonNumber}/episode/{episodeNumber}", async Task<IResult> (int id, int seasonNumber, int episodeNumber, [AsParameters] MediaControllerServices services) =>
+        group.MapGet("/tv/{id:int}/season/{seasonNumber:int}/episode/{episodeNumber:int}", async Task<IResult> (int id, int seasonNumber, int episodeNumber, [AsParameters] MediaControllerServices services) =>
         {
             return Results.Ok(await services
                 .RedisAdapter
@@ -101,7 +108,7 @@ public static class MediaController
             .WithDescription("Retorna os dados do episódio correspondente ao Id da série, número da temporada e número do episódio informados.")
             .Produces<TvEpisode?>(StatusCodes.Status200OK);
 
-        group.MapGet("/tv/{id}/season/{seasonNumber}", async Task<IResult> (int id, int seasonNumber, [AsParameters] MediaControllerServices services) =>
+        group.MapGet("/tv/{id:int}/season/{seasonNumber:int}", async Task<IResult> (int id, int seasonNumber, [AsParameters] MediaControllerServices services) =>
         {
             return Results.Ok(await services
                 .RedisAdapter
@@ -116,16 +123,34 @@ public static class MediaController
 
         group.MapGet("/person/{term}/search", async Task<IResult> (string term, [AsParameters] MediaControllerServices services) =>
         {
+            var normalized = term.Trim().ToLowerInvariant();
             return Results.Ok(await services
-                .TmdbClient
-                .SearchPersonAsync(term));
+                .RedisAdapter
+                .GetOrCreateAsync($"person:search:dto:{normalized}", async () =>
+                {
+                    var response = await services.TmdbClient.SearchPersonAsync(term);
+                    if (response is null)
+                        return null;
+
+                    return new PersonSearchResult(
+                        response.Page,
+                        response.TotalPages,
+                        response.TotalResults,
+                        (response.Results ?? [])
+                            .Select(p => new PersonSearchItemResult(
+                                p.Id,
+                                p.Name ?? string.Empty,
+                                p.ProfilePath,
+                                p.Popularity))
+                            .ToList());
+                }, Duration15Minutes));
         })
             .WithName("GetPersonByName")
             .WithSummary("Obtém uma pessoa pelo nome")
             .WithDescription("Retorna os dados de uma pessoa correspondente ao termo informado.")
-            .Produces<SearchContainer<TvShow>?>();
+            .Produces<PersonSearchResult?>();
 
-        group.MapGet("/person/{id}/id", async Task<IResult> (int id, [AsParameters] MediaControllerServices services) =>
+        group.MapGet("/person/{id:int}/id", async Task<IResult> (int id, [AsParameters] MediaControllerServices services) =>
         {
             return Results.Ok(await services
                 .RedisAdapter

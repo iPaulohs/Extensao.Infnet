@@ -13,11 +13,13 @@ public static class ProfilePictureHandler
 {
     private const long MaxPictureSize = 5 * 1024 * 1024;
     private static readonly TimeSpan UrlExpiration = TimeSpan.FromHours(1);
+    private static readonly TimeSpan UrlCacheExpiration = TimeSpan.FromMinutes(50);
 
     public static async Task<ErrorOr<Updated>> Handle(
         UpdateProfilePictureCommand command,
         AppDbContext dbContext,
         IMinioAdapter storage,
+        IRedisAdapter cache,
         CancellationToken cancellationToken)
     {
         if (command.Length == 0)
@@ -39,7 +41,6 @@ public static class ProfilePictureHandler
         if (format is null)
             return ProfileErrors.InvalidPictureFormat;
 
-        // Uma chave nova a cada envio evita que URLs antigas continuem exibindo a foto anterior.
         var objectKey = $"avatars/{user.Id:N}/{Guid.NewGuid():N}.{format.Value.Extension}";
 
         content.Position = 0;
@@ -52,6 +53,8 @@ public static class ProfilePictureHandler
         if (previousObjectKey is not null)
             await storage.RemoveAsync(previousObjectKey, cancellationToken);
 
+        await cache.RemoveAsync($"profile-pic:{user.Id:N}", cancellationToken);
+
         return Result.Updated;
     }
 
@@ -59,27 +62,35 @@ public static class ProfilePictureHandler
         GetProfilePictureQuery query,
         AppDbContext dbContext,
         IMinioAdapter storage,
+        IRedisAdapter cache,
         CancellationToken cancellationToken)
     {
-        var user = await dbContext.Users.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == query.UserId, cancellationToken);
+        var result = await cache.GetOrCreateAsync<ProfilePictureResult>(
+            $"profile-pic:{query.UserId:N}",
+            async () =>
+            {
+                var user = await dbContext.Users.AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == query.UserId, cancellationToken);
 
-        if (user is null)
-            return AccountErrors.NotFound;
+                if (user?.AvatarUrl is null)
+                    return null;
 
-        if (user.AvatarUrl is null)
-            return ProfileErrors.PictureNotFound;
+                var expiresAt = DateTime.UtcNow.Add(UrlExpiration);
+                var url = await storage.GetPresignedUrlAsync(user.AvatarUrl, UrlExpiration);
 
-        var expiresAt = DateTime.UtcNow.Add(UrlExpiration);
-        var url = await storage.GetPresignedUrlAsync(user.AvatarUrl, UrlExpiration);
+                return new ProfilePictureResult(url, expiresAt);
+            },
+            UrlCacheExpiration,
+            cancellationToken);
 
-        return new ProfilePictureResult(url, expiresAt);
+        return result is null ? ProfileErrors.PictureNotFound : result;
     }
 
     public static async Task<ErrorOr<Deleted>> Handle(
         DeleteProfilePictureCommand command,
         AppDbContext dbContext,
         IMinioAdapter storage,
+        IRedisAdapter cache,
         CancellationToken cancellationToken)
     {
         var user = await dbContext.Users.SingleOrDefaultAsync(
@@ -96,12 +107,10 @@ public static class ProfilePictureHandler
         await dbContext.SaveChangesAsync(cancellationToken);
 
         await storage.RemoveAsync(objectKey, cancellationToken);
+        await cache.RemoveAsync($"profile-pic:{user.Id:N}", cancellationToken);
         return Result.Deleted;
     }
 
-    /// <summary>
-    /// Identifica o formato da imagem pelos primeiros bytes do arquivo, sem confiar na extensão ou no Content-Type enviado.
-    /// </summary>
     private static (string ContentType, string Extension)? DetectImageFormat(ReadOnlySpan<byte> data)
     {
         if (data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))

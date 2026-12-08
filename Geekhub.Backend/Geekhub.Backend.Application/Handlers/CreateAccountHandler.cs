@@ -1,4 +1,4 @@
-﻿using ErrorOr;
+using ErrorOr;
 using Geekhub.Backend.Domain.Errors;
 using Geekhub.Backend.Domain.Events;
 using Geekhub.Backend.Domain.Models;
@@ -26,9 +26,9 @@ public static class CreateAccountHandler
             .SqlQuery<int>($@"
                 SELECT 
                     CASE 
+                        WHEN ""Email"" = {command.Email} AND ""Username"" = {command.Username} THEN 5
                         WHEN ""Email"" = {command.Email} THEN 1
                         WHEN ""Username"" = {command.Username} THEN 3
-                        WHEN ""Email"" = {command.Email} AND ""Username"" = {command.Username} THEN 5
                         ELSE 0
                     END AS ""Value""
                 FROM ""Users""

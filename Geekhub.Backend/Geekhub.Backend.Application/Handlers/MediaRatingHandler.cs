@@ -1,4 +1,5 @@
 using ErrorOr;
+using Geekhub.Backend.Domain.Adapters;
 using Geekhub.Backend.Domain.Commands;
 using Geekhub.Backend.Domain.Errors;
 using Geekhub.Backend.Domain.Models;
@@ -11,9 +12,12 @@ namespace Geekhub.Backend.Application.Handlers;
 
 public static class MediaRatingHandler
 {
+    private static readonly TimeSpan RatingsCacheDuration = TimeSpan.FromMinutes(15);
+
     public static async Task<ErrorOr<MediaRatingResult>> Handle(
         RateMediaCommand command,
         AppDbContext dbContext,
+        IRedisAdapter cache,
         CancellationToken cancellationToken)
     {
         var user = await dbContext.Users
@@ -52,6 +56,7 @@ public static class MediaRatingHandler
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        await cache.RemoveAsync(RatingsCacheKey(command.MediaType, command.TmdbId), cancellationToken);
 
         return new MediaRatingResult(
             rating.Id,
@@ -69,6 +74,7 @@ public static class MediaRatingHandler
     public static async Task<ErrorOr<Deleted>> Handle(
         DeleteMediaRatingCommand command,
         AppDbContext dbContext,
+        IRedisAdapter cache,
         CancellationToken cancellationToken)
     {
         var rating = await dbContext.MediaRatings
@@ -81,42 +87,56 @@ public static class MediaRatingHandler
 
         dbContext.MediaRatings.Remove(rating);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await cache.RemoveAsync(RatingsCacheKey(command.MediaType, command.TmdbId), cancellationToken);
         return Result.Deleted;
     }
 
     public static async Task<ErrorOr<MediaRatingsSummaryResult>> Handle(
         GetMediaRatingsQuery query,
         AppDbContext dbContext,
+        IRedisAdapter cache,
         CancellationToken cancellationToken)
     {
-        var ratings = await dbContext.MediaRatings
-            .AsNoTracking()
-            .Where(r => r.TmdbId == query.TmdbId && r.MediaType == query.MediaType)
-            .OrderByDescending(r => r.UpdatedAt ?? r.CreatedAt)
-            .Select(r => new MediaRatingResult(
-                r.Id,
-                r.UserId,
-                r.User.Username,
-                r.User.DisplayName,
-                r.TmdbId,
-                r.MediaType,
-                r.Score,
-                r.Comment,
-                r.CreatedAt,
-                r.UpdatedAt))
-            .ToListAsync(cancellationToken);
+        var summary = await cache.GetOrCreateAsync(
+            RatingsCacheKey(query.MediaType, query.TmdbId),
+            async () =>
+            {
+                var ratings = await dbContext.MediaRatings
+                    .AsNoTracking()
+                    .Where(r => r.TmdbId == query.TmdbId && r.MediaType == query.MediaType)
+                    .OrderByDescending(r => r.UpdatedAt ?? r.CreatedAt)
+                    .Select(r => new MediaRatingResult(
+                        r.Id,
+                        r.UserId,
+                        r.User.Username,
+                        r.User.DisplayName,
+                        r.TmdbId,
+                        r.MediaType,
+                        r.Score,
+                        r.Comment,
+                        r.CreatedAt,
+                        r.UpdatedAt))
+                    .ToListAsync(cancellationToken);
 
-        var average = ratings.Count > 0
-            ? Math.Round(ratings.Average(r => r.Score), 2)
-            : 0d;
+                var average = ratings.Count > 0
+                    ? Math.Round(ratings.Average(r => r.Score), 2)
+                    : 0d;
 
-        return new MediaRatingsSummaryResult(
-            query.TmdbId,
-            query.MediaType,
-            average,
-            ratings.Count,
-            ratings);
+                return new MediaRatingsSummaryResult(
+                    query.TmdbId,
+                    query.MediaType,
+                    average,
+                    ratings.Count,
+                    ratings);
+            },
+            RatingsCacheDuration,
+            cancellationToken);
+
+        return summary!;
     }
+
+    private static string RatingsCacheKey(MediaType mediaType, int tmdbId) =>
+        $"media:ratings:{mediaType}:{tmdbId}";
 
     public static async Task<ErrorOr<IReadOnlyList<MediaRatingResult>>> Handle(
         GetMyMediaRatingsQuery query,

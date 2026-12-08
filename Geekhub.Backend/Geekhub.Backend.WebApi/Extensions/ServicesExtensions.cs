@@ -1,14 +1,17 @@
 using FluentValidation;
 using Geekhub.Backend.Application;
 using Geekhub.Backend.Domain;
+using Geekhub.Backend.Domain.Adapters;
 using Geekhub.Backend.Domain.Models;
 using Geekhub.Backend.Infrastructure.DatabaseAdapter;
 using Geekhub.Backend.Infrastructure.RedisAdapter.Microsoft.Extensions.DependencyInjection;
 using Mapster;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Threading.RateLimiting;
 
 namespace Geekhub.Backend.WebApi.Extensions;
 
@@ -75,7 +78,6 @@ public static class ServicesExtensions
                     ClockSkew = TimeSpan.Zero
                 };
 
-                // Invalida tokens de contas excluídas (soft delete) antes da expiração.
                 options.Events = new JwtBearerEvents
                 {
                     OnTokenValidated = async context =>
@@ -87,17 +89,50 @@ public static class ServicesExtensions
                             return;
                         }
 
+                        var cache = context.HttpContext.RequestServices.GetRequiredService<IRedisAdapter>();
                         var dbContext = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                        var userExists = await dbContext.Users.AnyAsync(
-                            x => x.Id == userId.Value, context.HttpContext.RequestAborted);
 
-                        if (!userExists)
+                        var isActive = await cache.GetOrCreateAsync<bool?>(
+                            $"user:active:{userId.Value:N}",
+                            async () =>
+                            {
+                                var exists = await dbContext.Users.AnyAsync(
+                                    x => x.Id == userId.Value, context.HttpContext.RequestAborted);
+                                return exists ? true : null;
+                            },
+                            TimeSpan.FromMinutes(5),
+                            context.HttpContext.RequestAborted);
+
+                        if (isActive is not true)
                             context.Fail("Conta inexistente ou excluída.");
                     }
                 };
             });
 
         services.AddAuthorization();
+
+        services.AddProblemDetails();
+
+        services.AddHealthChecks();
+
+        services.AddCors(options =>
+        {
+            options.AddDefaultPolicy(policy =>
+                policy.AllowAnyOrigin()
+                    .AllowAnyMethod()
+                    .AllowAnyHeader());
+        });
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddFixedWindowLimiter("auth", limiter =>
+            {
+                limiter.PermitLimit = 30;
+                limiter.Window = TimeSpan.FromMinutes(1);
+                limiter.QueueLimit = 0;
+            });
+        });
 
         services.Configure<JwtSettings>(
             configuration.GetSection(JwtSettings.SectionName));

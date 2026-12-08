@@ -1,4 +1,4 @@
-﻿using Geekhub.Backend.Domain.Adapters;
+using Geekhub.Backend.Domain.Adapters;
 using Geekhub.Backend.Infrastructure.MinIoAdapter;
 using Minio;
 
@@ -11,7 +11,6 @@ public static class MinIoAdapterExtensions
         var options = new MinIoAdapterOptions();
         configure(options);
 
-        // Falha na inicialização em vez de lançar exceção a cada requisição que resolve o adapter.
         var missing = new[]
         {
             (nameof(options.Endpoint), options.Endpoint),
@@ -28,7 +27,6 @@ public static class MinIoAdapterExtensions
 
         services.AddSingleton(options);
 
-        // A região fixa evita que o SDK consulte o servidor antes de gerar URLs pré-assinadas.
         services.AddSingleton<IMinioClient>(_ => new MinioClient()
             .WithEndpoint(options.Endpoint)
             .WithCredentials(options.AccessKey, options.SecretKey)

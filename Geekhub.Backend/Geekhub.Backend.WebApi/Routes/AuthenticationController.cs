@@ -40,6 +40,7 @@ public static class AuthenticationController
             .WithDescription("Autentica um usuário utilizando suas credenciais e inicia uma sessão autenticada.")
             .AddEndpointFilter<ValidationFilter<LoginCommand>>()
             .Produces<ErrorOr<AccountDataResult>>()
+            .RequireRateLimiting("auth")
             .AllowAnonymous();
 
         group.MapPatch("/profile/password", async Task<IResult> (UpdatePasswordRequest request, [AsParameters] AuthenticationControllerServices Services) =>
@@ -94,6 +95,7 @@ public static class AuthenticationController
             .AddEndpointFilter<ValidationFilter<ForgotPasswordCommand>>()
             .Produces(StatusCodes.Status202Accepted)
             .Produces(StatusCodes.Status400BadRequest)
+            .RequireRateLimiting("auth")
             .AllowAnonymous();
 
         group.MapPost("/profile/password/reset", async Task<IResult> (ResetPasswordCommand command, [AsParameters] AuthenticationControllerServices Services) =>
@@ -108,6 +110,7 @@ public static class AuthenticationController
             .AddEndpointFilter<ValidationFilter<ResetPasswordCommand>>()
             .Produces(StatusCodes.Status204NoContent)
             .Produces(StatusCodes.Status400BadRequest)
+            .RequireRateLimiting("auth")
             .AllowAnonymous();
     }
 

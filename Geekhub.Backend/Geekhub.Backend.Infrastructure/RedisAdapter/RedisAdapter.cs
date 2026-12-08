@@ -1,12 +1,15 @@
-﻿using ErrorOr;
+using ErrorOr;
 using Geekhub.Backend.Domain.Adapters;
 using Geekhub.Backend.Domain.Errors;
+using Microsoft.Extensions.Logging;
 using StackExchange.Redis;
 using System.Text.Json;
 
 namespace Geekhub.Backend.Infrastructure.RedisAdapter;
 
-public class RedisAdapter(IConnectionMultiplexer connection) : IRedisAdapter
+public class RedisAdapter(
+    IConnectionMultiplexer connection,
+    ILogger<RedisAdapter> logger) : IRedisAdapter
 {
     private IDatabase Database => connection.GetDatabase();
 
@@ -46,10 +49,6 @@ public class RedisAdapter(IConnectionMultiplexer connection) : IRedisAdapter
         await Database.KeyDeleteAsync([key, $"{key}:attempts"]);
     }
 
-    /// <summary>
-    /// Valida um código temporário com limite de 5 tentativas.
-    /// Retorna 1 (válido), 0 (incorreto), 2 (expirado ou inexistente) ou 3 (tentativas esgotadas).
-    /// </summary>
     private async Task<int> ValidateCodeAsync(string key, string code)
     {
         const string script = """
@@ -71,22 +70,54 @@ public class RedisAdapter(IConnectionMultiplexer connection) : IRedisAdapter
         return (int)result;
     }
 
-    public async Task<T?> GetOrCreateAsync<T>(string key, Func<Task<T?>> factory, TimeSpan? expiration = null)
+    public async Task<T?> GetOrCreateAsync<T>(
+        string key,
+        Func<Task<T?>> factory,
+        TimeSpan? expiration = null,
+        CancellationToken cancellationToken = default)
     {
-        var value = await Database.StringGetAsync(key);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        if (value.HasValue)
+        try
         {
-            return JsonSerializer.Deserialize<T>(value.ToString());
+            var value = await Database.StringGetAsync(key);
+
+            if (value.HasValue)
+                return JsonSerializer.Deserialize<T>(value.ToString());
+        }
+        catch (RedisException ex)
+        {
+            logger.LogWarning(ex, "Falha ao ler chave {CacheKey} do Redis; executando factory.", key);
         }
 
         var factoryResult = await factory();
 
-        if (factoryResult != null)
+        if (factoryResult is not null)
         {
-            await Database.StringSetAsync(key, JsonSerializer.Serialize(factoryResult), expiration, When.NotExists);
+            try
+            {
+                await Database.StringSetAsync(key, JsonSerializer.Serialize(factoryResult), expiration, When.NotExists);
+            }
+            catch (RedisException ex)
+            {
+                logger.LogWarning(ex, "Falha ao gravar chave {CacheKey} no Redis.", key);
+            }
         }
 
         return factoryResult;
+    }
+
+    public async Task RemoveAsync(string key, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            await Database.KeyDeleteAsync(key);
+        }
+        catch (RedisException ex)
+        {
+            logger.LogWarning(ex, "Falha ao remover chave {CacheKey} do Redis.", key);
+        }
     }
 }

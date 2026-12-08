@@ -31,7 +31,6 @@ public static class UpdateEmailHandler
         if (string.Equals(user.Email.Value, command.NewEmail, StringComparison.OrdinalIgnoreCase))
             return Result.Updated;
 
-        // Inclui contas excluídas, assim como a criação de conta.
         var emailInUse = await dbContext.Users.IgnoreQueryFilters()
             .AnyAsync(x => x.Email.Value == command.NewEmail && x.Id != user.Id, cancellationToken);
 
@@ -41,8 +40,8 @@ public static class UpdateEmailHandler
         user.Email = new Email(command.NewEmail);
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        // Descarta o código pendente do email antigo para que um novo seja gerado para o endereço novo.
         await cache.RemoveEmailVerificationCodeAsync(user.Id);
+        await cache.RemoveAsync($"account:info:{user.Id:N}", cancellationToken);
 
         await messageBus.PublishAsync(new EmailChangedEvent(
             user.Id,

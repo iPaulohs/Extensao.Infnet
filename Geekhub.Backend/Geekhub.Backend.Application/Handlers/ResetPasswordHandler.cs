@@ -19,7 +19,6 @@ public static class ResetPasswordHandler
         var user = await dbContext.Users.SingleOrDefaultAsync(
             x => x.Email.Value == command.Email, cancellationToken);
 
-        // Mesmo erro de código inexistente, para não revelar quais contas estão cadastradas.
         if (user is null)
             return PasswordErrors.CodeExpiredOrNotFound;
 
